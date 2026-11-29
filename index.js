@@ -19,10 +19,12 @@
 //   - カウンセリング予約：案内ページ・事前シート・予約ページへ誘導。料金はオンライン＝購入済み無料／未購入3,300円、対面＝一律3,300円（当日施術は無料）
 //   - 注文番号＋注文時のメールアドレス（または電話番号）が送られたら、Shopifyで配送状況を調べて返す
 //     （SHOPIFY_SHOP / SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET が設定されているときだけ動く）
+//   - シミクレールで注文が入ったら、オーナーの個人LINEへ通知する（ORDER_NOTIFY_TO / SHOPIFY_WEBHOOK_SECRET）
 
 const line = require('@line/bot-sdk');
 const express = require('express');
 const holidayJp = require('@holiday-jp/holiday_jp');
+const crypto = require('crypto');
 
 const config = {
   channelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN,
@@ -851,6 +853,13 @@ app.post('/webhook', line.middleware(config), async (req, res) => {
   }
 });
 
+// Shopifyの「注文作成」Webhook（注文が入ったらオーナーのLINEへ通知する）。
+// 署名を確かめるため、本文は解析せずにそのまま受け取る。
+app.post('/shopify/orders', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+  const result = await handleShopifyOrder(req.body, req.headers, new Date());
+  res.sendStatus(result.status);
+});
+
 // 署名検証エラー・JSON解析エラーを、500ではなく適切なクライアントエラーとして返す。
 // （LINEの正規の送信は必ず正しい署名付きなので、ここに来るのは不正・壊れたリクエストのみ）
 // Expressの既定のエラー画面はスタックトレース（サーバー内のパス）を含むため、本文は返さない。
@@ -931,6 +940,12 @@ async function handleEvent(event) {
     return;
   }
 
+  // 注文通知の設定用：「通知ID確認」と送った人に、その人のユーザーIDを返す
+  if (event.message.text.trim() === NOTIFY_ID_COMMAND) {
+    await client.replyMessage({ replyToken: event.replyToken, messages: [{ type: 'text', text: notifyIdMessage(event.source.userId) }] });
+    return;
+  }
+
   const now = new Date();
   const reply = await respond(event.message.text, { now, userId: event.source.userId, sentAt: event.timestamp });
 
@@ -945,6 +960,112 @@ async function handleEvent(event) {
   if (reply.notify) {
     await notifyStaff(now);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 注文の通知（Shopifyで注文が入ったら、オーナーの個人LINEへ知らせる）
+// ORDER_NOTIFY_TO：通知先のユーザーID（Uから始まる）またはグループID（Cから始まる）。カンマ区切りで複数可。
+//   自分のユーザーIDは、公式アカウントとの1対1のトークで「通知ID確認」と送ると返ってくる。
+// SHOPIFY_WEBHOOK_SECRET：Shopify管理画面「設定 → 通知 → Webhook」に表示される署名用のキー。
+//   これで本当にShopifyから届いた通知かを確かめる。未設定なら通知は受け付けない。
+// お客様の氏名・住所・連絡先は通知に載せない（LINEのトーク履歴に個人情報を残さないため）。
+// LINEのプッシュメッセージは、公式アカウントの月間メッセージ数に含まれる（注文1件・通知先1つにつき1通）。
+// ---------------------------------------------------------------------------
+
+const NOTIFY_ID_COMMAND = '通知ID確認';
+const ORDER_NOTIFY_TO = (process.env.ORDER_NOTIFY_TO || '')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+const SHOPIFY_WEBHOOK_SECRET = (process.env.SHOPIFY_WEBHOOK_SECRET || '').trim();
+const SHOPIFY_ADMIN_STORE = (process.env.SHOPIFY_SHOP || 'ehhk60-bq').trim().replace(/\.myshopify\.com$/, '');
+const ORDER_NOTICE_MAX_ITEMS = 10;
+
+function notifyIdMessage(userId) {
+  return 'あなたのユーザーIDは次のとおりです。注文の通知を受け取るには、Renderの環境変数 ORDER_NOTIFY_TO にこのIDを設定してください。\n' + userId;
+}
+
+// Shopifyの署名（X-Shopify-Hmac-Sha256）を確かめる
+function verifyShopifyHmac(rawBody, hmacHeader, secret) {
+  if (!secret || !hmacHeader || !rawBody) return false;
+  const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), 'utf8');
+  const expected = crypto.createHmac('sha256', secret).update(body).digest();
+  let given;
+  try { given = Buffer.from(String(hmacHeader), 'base64'); } catch (e) { return false; }
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
+
+function yen(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return String(v || '');
+  return '¥' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+const FINANCIAL_STATUS_JA = {
+  paid: '支払い済み',
+  pending: '支払い待ち',
+  authorized: '承認済み（売上確定前）',
+  partially_paid: '一部支払い済み',
+  partially_refunded: '一部返金済み',
+  refunded: '返金済み',
+  voided: '取り消し',
+  expired: '期限切れ',
+};
+
+// 通知の文面（氏名・住所・メールアドレス・電話番号は載せない）
+function buildOrderNotice(order) {
+  const lines = [];
+  lines.push(order.test ? '【シミクレール】テスト注文が入りました' : '【シミクレール】新しい注文が入りました');
+  lines.push('注文番号：' + (order.name || ('#' + (order.order_number || ''))));
+  if (order.created_at) {
+    const d = new Date(order.created_at);
+    if (!Number.isNaN(d.getTime())) lines.push('日時：' + formatJst(d));
+  }
+  lines.push('合計：' + yen(order.current_total_price || order.total_price) + '（税・送料込み）');
+  const pay = FINANCIAL_STATUS_JA[order.financial_status];
+  if (pay) lines.push('支払い：' + pay);
+  const items = Array.isArray(order.line_items) ? order.line_items : [];
+  if (items.length) {
+    lines.push('商品：');
+    items.slice(0, ORDER_NOTICE_MAX_ITEMS).forEach((it) => {
+      const variant = it.variant_title && it.variant_title !== 'Default Title' ? `（${it.variant_title}）` : '';
+      lines.push(`・${it.title || it.name || '商品'}${variant} ×${it.quantity || 1}`);
+    });
+    if (items.length > ORDER_NOTICE_MAX_ITEMS) lines.push(`ほか${items.length - ORDER_NOTICE_MAX_ITEMS}点`);
+  }
+  if (order.id) lines.push('管理画面：https://admin.shopify.com/store/' + SHOPIFY_ADMIN_STORE + '/orders/' + order.id);
+  return lines.join('\n');
+}
+
+// 戻り値の status をそのままShopifyに返す（2xx 以外だとShopifyが時間をおいて送り直す）
+async function handleShopifyOrder(rawBody, headers = {}, now = new Date()) {
+  if (!SHOPIFY_WEBHOOK_SECRET) {
+    console.warn('SHOPIFY_WEBHOOK_SECRET が未設定のため、Shopifyからの注文通知を受け付けませんでした');
+    return { status: 503 };
+  }
+  if (!verifyShopifyHmac(rawBody, headers['x-shopify-hmac-sha256'], SHOPIFY_WEBHOOK_SECRET)) {
+    console.warn('署名が一致しないShopify通知を拒否しました');
+    return { status: 401 };
+  }
+  let order;
+  try {
+    order = JSON.parse(Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody));
+  } catch (e) {
+    return { status: 400 };
+  }
+  const topic = headers['x-shopify-topic'];
+  if (topic && topic !== 'orders/create') return { status: 200 };
+  // Shopifyは届いたか分からないとき同じ通知を送り直すので、同じ注文は1回だけ知らせる
+  const key = 'shopify-order:' + (order.id || headers['x-shopify-webhook-id'] || '');
+  if (alreadySeen(key, now.getTime())) return { status: 200, duplicate: true };
+  if (!ORDER_NOTIFY_TO.length) return { status: 200 };
+  const text = buildOrderNotice(order);
+  for (const to of ORDER_NOTIFY_TO) {
+    try {
+      await client.pushMessage({ to, messages: [{ type: 'text', text }] });
+    } catch (err) {
+      console.error('注文の通知に失敗しました:', err.message);
+    }
+  }
+  return { status: 200, notified: ORDER_NOTIFY_TO.length };
 }
 
 const PORT = process.env.PORT || 3000;

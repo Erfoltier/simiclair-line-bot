@@ -14,6 +14,7 @@ function loadBot(env = {}) {
     console: { log() {}, warn() {}, error() {} },
     fetch: () => { throw new Error('試験中は外部に接続しない'); },
     URLSearchParams,
+    Buffer,
     require: (name) => {
       if (name === '@line/bot-sdk') {
         return {
@@ -28,11 +29,11 @@ function loadBot(env = {}) {
           JSONParseError: class {},
         };
       }
-      if (name === 'express') return () => ({ get() {}, post() {}, use() {}, listen() {} });
+      if (name === 'express') return Object.assign(() => ({ get() {}, post() {}, use() {}, listen() {} }), { raw: () => () => {} });
       return require(name);
     },
   };
-  vm.runInNewContext(src + '\n;module.exports = { respond, buildReply, planReply, isBusinessHours, parseOrderLookup, parseOrderParts, normalizePhone, describeOrder, trackingLines, handleEvent, orderLookupEnabled, counselingReply };', sandbox);
+  vm.runInNewContext(src + '\n;module.exports = { respond, buildReply, planReply, isBusinessHours, parseOrderLookup, parseOrderParts, normalizePhone, describeOrder, trackingLines, handleEvent, orderLookupEnabled, counselingReply, buildOrderNotice, verifyShopifyHmac, handleShopifyOrder };', sandbox);
   return { ...sandbox.module.exports, sent };
 }
 
@@ -357,6 +358,67 @@ function check(name, ok, detail = '') {
   const shopBot = loadBot({ SHOPIFY_SHOP: 'example', SHOPIFY_CLIENT_ID: 'id', SHOPIFY_CLIENT_SECRET: 'secret' });
   check('Shopify設定あり：注文トラブルの受付文に自動確認の案内', shopBot.buildReply('商品が届かない', onHours).includes('自動でお調べ'));
   check('Shopify設定あり：メニュー「ご注文状況の確認」は自動確認の案内', shopBot.planReply('ご注文状況の確認').text.includes('#1001'));
+
+  // --- 注文の通知（Shopifyで注文が入ったら、オーナーの個人LINEへ） ---
+  const crypto = require('crypto');
+  const WH_SECRET = 'test-webhook-key';
+  const sign = (body, key = WH_SECRET) => crypto.createHmac('sha256', key).update(body).digest('base64');
+  const sampleOrder = {
+    id: 6123456789012, name: '#1042', order_number: 1042, created_at: '2026-11-29T14:05:00+09:00',
+    total_price: '23100.00', current_total_price: '23100.00', financial_status: 'paid', test: false,
+    customer: { first_name: '花子', last_name: '山田', email: 'hanako@example.com', phone: '09012345678' },
+    shipping_address: { name: '山田 花子', address1: '東京都豊島区東池袋1-2-3', phone: '09012345678', province: '東京都' },
+    email: 'hanako@example.com', phone: '09012345678',
+    line_items: [
+      { title: '【ZO SKIN HEALTH】スキンブライセラム', variant_title: null, quantity: 1 },
+      { title: '高濃度ビタミンC', variant_title: '5個セット', quantity: 2 },
+    ],
+  };
+  const nb = loadBot({ ORDER_NOTIFY_TO: 'Uowner', SHOPIFY_WEBHOOK_SECRET: WH_SECRET });
+  const notice = nb.buildOrderNotice(sampleOrder);
+  check('注文通知：注文番号・合計・支払い・商品・個数が入る',
+    notice.includes('#1042') && notice.includes('¥23,100') && notice.includes('支払い済み') &&
+    notice.includes('スキンブライセラム ×1') && notice.includes('高濃度ビタミンC（5個セット） ×2'), notice);
+  check('注文通知：日時は日本時間', notice.includes('日時：11/29 14:05'), notice);
+  check('注文通知：管理画面の注文ページへのリンクが入る', notice.includes('https://admin.shopify.com/store/ehhk60-bq/orders/6123456789012'), notice);
+  check('注文通知：お客様の氏名・住所・メール・電話番号は載せない',
+    !/花子|山田|東池袋|hanako|09012345678/.test(notice), notice);
+  check('注文通知：テスト注文はそうとわかる', nb.buildOrderNotice({ ...sampleOrder, test: true }).includes('テスト注文'));
+  const manyItems = { ...sampleOrder, line_items: Array.from({ length: 13 }, (_, i) => ({ title: '商品' + (i + 1), quantity: 1 })) };
+  const manyNotice = nb.buildOrderNotice(manyItems);
+  check('注文通知：商品が多いときは10点まで＋「ほか○点」', manyNotice.includes('商品10 ×1') && !manyNotice.includes('商品11') && manyNotice.includes('ほか3点'), manyNotice);
+
+  const body = Buffer.from(JSON.stringify(sampleOrder), 'utf8');
+  const hdr = (extra = {}) => ({ 'x-shopify-hmac-sha256': sign(body), 'x-shopify-topic': 'orders/create', 'x-shopify-webhook-id': 'wh-1', ...extra });
+  check('署名の確認：正しい署名は通る', nb.verifyShopifyHmac(body, sign(body), WH_SECRET));
+  check('署名の確認：別のキーの署名は通らない', !nb.verifyShopifyHmac(body, sign(body, 'updBody-key'), WH_SECRET));
+  check('署名の確認：本文を書き換えると通らない', !nb.verifyShopifyHmac(Buffer.from(body.toString().replace('23100', '1')), sign(body), WH_SECRET));
+
+  r = await nb.handleShopifyOrder(body, hdr(), new Date());
+  check('正しい注文の通知が届くと、通知先へLINEを1通送る', r.status === 200 && nb.sent.pushes.length === 1 && nb.sent.pushes[0].to === 'Uowner', JSON.stringify(r));
+  r = await nb.handleShopifyOrder(body, hdr({ 'x-shopify-webhook-id': 'wh-2' }), new Date());
+  check('同じ注文の通知が送り直されても、LINEは1回だけ', r.status === 200 && nb.sent.pushes.length === 1);
+  r = await nb.handleShopifyOrder(body, hdr({ 'x-shopify-hmac-sha256': sign(body, 'wrong') }), new Date());
+  check('署名が合わない通知は拒否する（401）', r.status === 401 && nb.sent.pushes.length === 1);
+  const updBody = Buffer.from(JSON.stringify({ ...sampleOrder, id: 1 }));
+  r = await nb.handleShopifyOrder(updBody, { 'x-shopify-hmac-sha256': sign(updBody), 'x-shopify-topic': 'orders/updated' }, new Date());
+  check('注文作成以外の通知（orders/updated）では送らない', r.status === 200 && nb.sent.pushes.length === 1);
+
+  const noKey = loadBot({ ORDER_NOTIFY_TO: 'Uowner' });
+  r = await noKey.handleShopifyOrder(body, hdr(), new Date());
+  check('SHOPIFY_WEBHOOK_SECRET が未設定なら受け付けない', r.status === 503 && noKey.sent.pushes.length === 0);
+  const noTo = loadBot({ SHOPIFY_WEBHOOK_SECRET: WH_SECRET });
+  r = await noTo.handleShopifyOrder(body, hdr(), new Date());
+  check('ORDER_NOTIFY_TO が未設定なら送らない（Shopifyには200を返す）', r.status === 200 && noTo.sent.pushes.length === 0);
+  const twoBot = loadBot({ ORDER_NOTIFY_TO: 'Uowner, Ustaff', SHOPIFY_WEBHOOK_SECRET: WH_SECRET });
+  await twoBot.handleShopifyOrder(body, hdr(), new Date());
+  check('通知先が2つなら2通送る', twoBot.sent.pushes.length === 2 && twoBot.sent.pushes[1].to === 'Ustaff');
+
+  const idBot = loadBot();
+  await idBot.handleEvent({ ...ev('通知ID確認', { type: 'user', userId: 'Uabc123' }), webhookEventId: 'id1', timestamp: Date.now() });
+  check('「通知ID確認」と送ると、その人のユーザーIDを返す',
+    idBot.sent.replies.length === 1 && idBot.sent.replies[0].messages[0].text.includes('Uabc123') && idBot.sent.replies[0].messages[0].text.includes('ORDER_NOTIFY_TO'));
+  check('「通知ID確認」以外の文は通常の返信（IDは返さない）', !bot.buildReply('通知IDを確認したい').includes('ORDER_NOTIFY_TO'));
 
   console.log(`\n合格 ${pass} / ${pass + fail}`);
   process.exitCode = fail ? 1 : 0;
