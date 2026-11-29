@@ -294,6 +294,49 @@ function check(name, ok, detail = '') {
   const sentMsgs = lineBot.sent.replies[0] && lineBot.sent.replies[0].messages;
   check('LINEには短い説明文とボタンのカードの2通をまとめて返す', sentMsgs && sentMsgs.length === 2 && sentMsgs[0].type === 'text' && sentMsgs[1].type === 'template', JSON.stringify(sentMsgs));
 
+  // --- 失礼にならないための「返信しない」ルール ---
+  const qb = loadBot();
+  const q0 = new Date('2026-11-30T11:00:00+09:00').getTime();   // 月曜 営業時間内
+  const at = (min) => ({ now: new Date(q0 + min * 60000), sentAt: q0 + min * 60000, findOrder });
+  for (const t of ['ありがとうございました', '連絡ありがとうございました', '了解しました！', 'よろしくお願いします🙇‍♀️', 'わかりました。ありがとうございます', 'はい', 'OKです', '承知しました。', 'ご丁寧に本当にありがとうございます', 'ご対応ありがとうございました！']) {
+    const r = await qb.respond(t, { ...at(0), userId: 'Uthanks' });
+    check(`お礼・あいづちだけには返信しない：「${t}」`, r.silent === true, r.type);
+  }
+  for (const t of ['ありがとうございます。送料はいくらですか', 'ありがとうございます、肌が赤くなりました', 'わかりました。注文をキャンセルしたいです']) {
+    const r = await qb.respond(t, { ...at(0), userId: 'Uthanks2-' + t });
+    check(`お礼に質問や内容が付いていれば返信する：「${t}」`, !r.silent, r.type);
+  }
+  const c1 = await qb.respond('商品について相談があります', { ...at(0), userId: 'Uconv' });
+  check('会話のはじめ：受付の返信は1回出す', c1.type === 'fallback' && !c1.silent, c1.type);
+  const c2 = await qb.respond('先週買った美容液のことなんですが', { ...at(5), userId: 'Uconv' });
+  check('会話の途中：同じ受付の返信は繰り返さない', c2.silent === true, c2.type);
+  const c3 = await qb.respond('注文した商品が届いていません', { ...at(10), userId: 'Uconv' });
+  check('会話の途中：注文トラブルの受付文も繰り返さない', c3.silent === true && c3.suppressedType === 'order_trouble', c3.type);
+  const c4 = await qb.respond('送料はいくらですか', { ...at(15), userId: 'Uconv' });
+  check('会話の途中でも、よくある質問には答える', c4.type === 'faq_shipping' && !c4.silent, c4.type);
+  const c5 = await qb.respond('その他のお問い合わせ', { ...at(20), userId: 'Uconv' });
+  check('会話の途中でも、メニューのボタンには答える', c5.type === 'menu_contact' && !c5.silent, c5.type);
+  const c6 = await qb.respond('顔が赤くなりました', { ...at(25), userId: 'Uconv' });
+  check('会話の途中の健康被害：返信は控えるが、通知の印は残す', c6.silent === true && c6.notify === true, JSON.stringify(c6).slice(0, 80));
+  const c7 = await qb.respond('まだ相談したいことがあります', { ...at(25 + 23 * 60), userId: 'Uconv' });
+  check('最後のメッセージから24時間以内は、まだ会話の途中', c7.silent === true, c7.type);
+  const c8 = await qb.respond('別件で相談があります', { ...at(25 + 23 * 60 + 25 * 60), userId: 'Uconv' });
+  check('24時間以上あいたら、受付の返信をまた出す', c8.type === 'fallback' && !c8.silent, c8.type);
+  const other = await qb.respond('商品について相談があります', { ...at(5), userId: 'Uother' });
+  check('別のお客様には影響しない', other.type === 'fallback' && !other.silent, other.type);
+  const shortBot = loadBot({ STAFF_QUIET_HOURS: '2' });
+  await shortBot.respond('相談があります', { ...at(0), userId: 'Us' });
+  const s2 = await shortBot.respond('追加の相談です', { ...at(3 * 60), userId: 'Us' });
+  check('STAFF_QUIET_HOURS で会話の途中とみなす時間を変えられる', s2.type === 'fallback' && !s2.silent, s2.type);
+
+  const hb = loadBot({ STAFF_NOTIFY_TO: 'Cstaff' });
+  await hb.handleEvent({ ...ev('相談があります', { type: 'user', userId: 'Uh' }), webhookEventId: 'q1', timestamp: q0 });
+  await hb.handleEvent({ ...ev('ありがとうございました', { type: 'user', userId: 'Uh' }), webhookEventId: 'q2', timestamp: q0 + 60000 });
+  await hb.handleEvent({ ...ev('もう少し詳しく聞きたいです', { type: 'user', userId: 'Uh' }), webhookEventId: 'q3', timestamp: q0 + 120000 });
+  await hb.handleEvent({ ...ev('顔がかゆくなりました', { type: 'user', userId: 'Uh' }), webhookEventId: 'q4', timestamp: q0 + 180000 });
+  check('LINEに送る返信は最初の受付の1回だけ（お礼・会話の途中は送らない）', hb.sent.replies.length === 1, `replies=${hb.sent.replies.length}`);
+  check('会話の途中の健康被害でも、スタッフへの通知は送る', hb.sent.pushes.length === 1, `pushes=${hb.sent.pushes.length}`);
+
   // --- Webhookの再送：同じイベントが2回届いても1回だけ処理する ---
   const dupBot = loadBot({ STAFF_NOTIFY_TO: 'Cstaff' });
   const dupEv = { ...ev('顔が赤くなりました'), webhookEventId: '01HXYZDUP', timestamp: Date.now() };

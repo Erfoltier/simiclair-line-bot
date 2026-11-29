@@ -713,7 +713,68 @@ function withHoursNote(reply, now) {
 }
 
 // 1通のメッセージへの返信を決める。ctx: { now, userId, findOrder（試験用） }
+// ---------------------------------------------------------------------------
+// 失礼にならないための「返信しない」ルール（2026-11 オーナーの指摘）
+// 1) お礼・あいづちだけのメッセージ（「ありがとうございました」「了解しました」など）には返信しない。
+// 2) スタッフ対応に回した会話の途中（最後のメッセージから STAFF_QUIET_HOURS 時間以内）は、
+//    「お問い合わせありがとうございます。担当スタッフより…」のような受付の返信を繰り返さない。
+//    メニューのボタン・配送状況の確認・よくある質問への答えは、これまでどおり返す。
+//    健康被害の連絡は、返信は控えても、スタッフへの通知（設定時）は行う。
+// 記録はサーバーのメモリ上だけ（再起動で消える。消えた場合は受付の返信が1回出るだけ）。
+// ---------------------------------------------------------------------------
+
+const STAFF_QUIET_MS = (Number(process.env.STAFF_QUIET_HOURS) > 0 ? Number(process.env.STAFF_QUIET_HOURS) : 24) * 60 * 60 * 1000;
+const staffConversation = new Map();   // userId → 最後のメッセージの時刻
+
+function inStaffConversation(userId, sentAt) {
+  const at = userId && staffConversation.get(userId);
+  return Boolean(at) && sentAt - at <= STAFF_QUIET_MS;
+}
+
+const COURTESY_WORDS = [
+  'ありがとうございました', 'ありがとうございます', 'ありがとう', '有難うございました', '有難うございます', '有り難うございます',
+  'どうもありがとう', 'どうも', 'たすかりました', '助かりました', '助かります',
+  '了解しました', '了解です', '了解', '承知しました', '承知いたしました', '承知です', 'かしこまりました',
+  'わかりました', '分かりました', '確認しました', '確認いたしました', '確認です',
+  'よろしくお願いいたします', 'よろしくお願い致します', 'よろしくお願いします', '宜しくお願いいたします', '宜しくお願い致します', '宜しくお願いします',
+  'お願いいたします', 'お願い致します', 'お願いします', 'よろしくです', 'よろしく',
+  '失礼いたします', '失礼します', 'お疲れ様です', 'おつかれさまです',
+  'はい', 'ok', 'okです', 'おけ', 'りょうかい', 'さんきゅー', 'thanks', 'thank you', 'thx',
+];
+// お礼・あいづちだけでできているか（ほかに質問や内容が入っていれば false）
+function isCourtesyOnly(text) {
+  let t = text.normalize('NFKC').toLowerCase();
+  // 「ご連絡ありがとうございました」「ご丁寧に本当にありがとうございます」なども、お礼だけとみなす
+  t = t.replace(/(ご|お)?(連絡|対応|丁寧|返信|回答|案内|説明|確認|手配|教えて)(いただき|頂き|くださり|下さり|に)?(本当に|ほんとうに|大変|誠に)?(?=ありがとう|有難う|有り難う)/gu, '').replace(/(本当に|ほんとうに|大変|誠に)(?=ありがとう|有難う|有り難う)/gu, '');
+  for (const w of [...COURTESY_WORDS].sort((a, b) => b.length - a.length)) t = t.split(w.toLowerCase()).join('');
+  t = t.replace(/[\s。、，,.．!！?？〜~ー…・:：;；()（）「」『』\[\]【】w笑]+/gu, '').replace(/\p{Extended_Pictographic}|️|‍/gu, '');
+  t = t.replace(/^(です|でした|ございます|ます|ね|よ|ー)+$/u, '');
+  return t.length === 0 && text.trim().length > 0;
+}
+
+// メニューのボタンや、お客様が決まった文字を送る操作への返信は、会話の途中でも返す
+const ALWAYS_REPLY_TYPES = new Set(['counseling_ordered', 'counseling_new', 'counseling_online']);
+
 async function respond(userText, ctx = {}) {
+  const now = ctx.now || new Date();
+  const sentAt = ctx.sentAt || now.getTime();
+  const userId = ctx.userId;
+  if (isCourtesyOnly(userText)) {
+    if (inStaffConversation(userId, sentAt)) staffConversation.set(userId, sentAt);
+    return { type: 'courtesy', silent: true, text: '' };
+  }
+  const reply = await respondInner(userText, ctx);
+  const ongoing = inStaffConversation(userId, sentAt);
+  if (userId && (reply.staff || ongoing)) staffConversation.set(userId, sentAt);
+  const isMenu = reply.type.startsWith('menu_') || ALWAYS_REPLY_TYPES.has(reply.type);
+  if (ongoing && reply.staff && !isMenu) {
+    // 会話の途中：受付の返信は繰り返さない（健康被害の通知はそのまま）
+    return { ...reply, silent: true, suppressedType: reply.type };
+  }
+  return reply;
+}
+
+async function respondInner(userText, ctx = {}) {
   const now = ctx.now || new Date();
   const sentAt = ctx.sentAt || now.getTime();   // お客様が送った時刻（LINEの timestamp）
   let reply = planReply(userText);
@@ -873,11 +934,13 @@ async function handleEvent(event) {
   const now = new Date();
   const reply = await respond(event.message.text, { now, userId: event.source.userId, sentAt: event.timestamp });
 
-  // 返信には期限があるため、通知より先に返信する
-  await client.replyMessage({
-    replyToken: event.replyToken,
-    messages: reply.messages || [{ type: 'text', text: reply.text }],
-  });
+  // 返信には期限があるため、通知より先に返信する。silent のとき（お礼だけ・会話の途中の受付）は返信しない
+  if (!reply.silent) {
+    await client.replyMessage({
+      replyToken: event.replyToken,
+      messages: reply.messages || [{ type: 'text', text: reply.text }],
+    });
+  }
 
   if (reply.notify) {
     await notifyStaff(now);
