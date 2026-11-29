@@ -313,9 +313,11 @@ function check(name, ok, detail = '') {
   const c3 = await qb.respond('注文した商品が届いていません', { ...at(10), userId: 'Uconv' });
   check('会話の途中：注文トラブルの受付文も繰り返さない', c3.silent === true && c3.suppressedType === 'order_trouble', c3.type);
   const c4 = await qb.respond('送料はいくらですか', { ...at(15), userId: 'Uconv' });
-  check('会話の途中でも、よくある質問には答える', c4.type === 'faq_shipping' && !c4.silent, c4.type);
+  check('会話の途中：よくある質問の言葉が入っていても自動返信しない', c4.silent === true && c4.suppressedType === 'faq_shipping', c4.type);
+  const c4b = await qb.respond('#1001 taro@example.com', { ...at(16), userId: 'Uconv' });
+  check('会話の途中：注文番号とメールアドレスが送られても自動では調べて返さない（スタッフが対応）', c4b.silent === true, c4b.type);
   const c5 = await qb.respond('その他のお問い合わせ', { ...at(20), userId: 'Uconv' });
-  check('会話の途中でも、メニューのボタンには答える', c5.type === 'menu_contact' && !c5.silent, c5.type);
+  check('会話の途中でも、メニューのボタンを押したときは答える', c5.type === 'menu_contact' && !c5.silent, c5.type);
   const c6 = await qb.respond('顔が赤くなりました', { ...at(25), userId: 'Uconv' });
   check('会話の途中の健康被害：返信は控えるが、通知の印は残す', c6.silent === true && c6.notify === true, JSON.stringify(c6).slice(0, 80));
   const c7 = await qb.respond('まだ相談したいことがあります', { ...at(25 + 23 * 60), userId: 'Uconv' });
@@ -344,7 +346,7 @@ function check(name, ok, detail = '') {
   await dupBot.handleEvent({ ...dupEv, deliveryContext: { isRedelivery: true } });
   check('同じイベントIDが2回届いても、返信も通知も1回だけ', dupBot.sent.replies.length === 1 && dupBot.sent.pushes.length === 1,
     `replies=${dupBot.sent.replies.length} pushes=${dupBot.sent.pushes.length}`);
-  await dupBot.handleEvent({ ...ev('送料はいくらですか'), webhookEventId: '01HXYZOTHER', timestamp: Date.now() });
+  await dupBot.handleEvent({ ...ev('送料はいくらですか', { type: 'user', userId: 'Uanother' }), webhookEventId: '01HXYZOTHER', timestamp: Date.now() });
   check('別のイベントIDなら、ふつうに返信する', dupBot.sent.replies.length === 2);
 
   const silentBot = loadBot();

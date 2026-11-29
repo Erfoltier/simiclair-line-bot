@@ -717,8 +717,8 @@ function withHoursNote(reply, now) {
 // 失礼にならないための「返信しない」ルール（2026-11 オーナーの指摘）
 // 1) お礼・あいづちだけのメッセージ（「ありがとうございました」「了解しました」など）には返信しない。
 // 2) スタッフ対応に回した会話の途中（最後のメッセージから STAFF_QUIET_HOURS 時間以内）は、
-//    「お問い合わせありがとうございます。担当スタッフより…」のような受付の返信を繰り返さない。
-//    メニューのボタン・配送状況の確認・よくある質問への答えは、これまでどおり返す。
+//    お客様の返答に自動返信を一切出さない（受付文・よくある質問・配送状況の確認も出さない。スタッフが受信箱から返す）。
+//    返すのは、リッチメニューのボタンとカウンセリングの決まったボタンを押したときだけ。
 //    健康被害の連絡は、返信は控えても、スタッフへの通知（設定時）は行う。
 // 記録はサーバーのメモリ上だけ（再起動で消える。消えた場合は受付の返信が1回出るだけ）。
 // ---------------------------------------------------------------------------
@@ -767,8 +767,8 @@ async function respond(userText, ctx = {}) {
   const ongoing = inStaffConversation(userId, sentAt);
   if (userId && (reply.staff || ongoing)) staffConversation.set(userId, sentAt);
   const isMenu = reply.type.startsWith('menu_') || ALWAYS_REPLY_TYPES.has(reply.type);
-  if (ongoing && reply.staff && !isMenu) {
-    // 会話の途中：受付の返信は繰り返さない（健康被害の通知はそのまま）
+  if (ongoing && !isMenu) {
+    // 会話の途中：お客様の返答には自動返信しない（健康被害の通知はそのまま）
     return { ...reply, silent: true, suppressedType: reply.type };
   }
   return reply;
