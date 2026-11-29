@@ -14,7 +14,7 @@ function loadBot() {
     console,
     require: (name) => {
       if (name === '@line/bot-sdk') return { messagingApi: { MessagingApiClient: function () {} }, middleware: () => () => {} };
-      if (name === 'express') return () => fakeApp;
+      if (name === 'express') return Object.assign(() => fakeApp, { raw: () => () => {} });
       return require(name);
     },
   };
