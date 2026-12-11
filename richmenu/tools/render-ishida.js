@@ -34,6 +34,9 @@ function html(id, th) {
     fs.writeFileSync(`r_${id}.html`, html(id, th));
     await p.goto(`file://${process.cwd()}/r_${id}.html`); await p.waitForLoadState('load');
     await p.waitForFunction(() => document.fonts.check('90px "Shippori Mincho"', 'インスタグラム'), null, { timeout: 60000 });
+    // 背景の石の画像が読み込まれるのを待つ（待たないと白い背景のまま保存されることがある）
+    await p.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); }, `../blank/stone-blank-${id}.jpg`);
+    await p.waitForTimeout(500);
     await p.screenshot({ path: `../ishida/ishida-${id}.png` });
   }
   await b.close();
