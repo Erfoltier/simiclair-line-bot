@@ -10,13 +10,14 @@ const ICONS = {
   insta: '<rect x="6" y="6" width="36" height="36" rx="10"/><circle cx="24" cy="24" r="8.5"/><circle cx="34.5" cy="13.5" r="1.4" fill="url(#ig)" stroke="none"/>',
   change: '<path d="M22 40H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2h28a2 2 0 0 1 2 2v9"/><path d="M7 18h32M15 5v8M31 5v8"/><path d="M42 33a8 8 0 1 1-2.4-5.7"/><path d="M40.5 22.5v5h-5"/>',
 };
+// アイコンの高さは段ごとにそろえ（上段250・下段1105）、文字はアイコンの下から始める（上そろえ）
 const ITEMS = [
-  ['cal', 'ご予約は<br>こちら', 466, 300, 560],
-  ['yen', '料金表', 1280, 345, 572],
-  ['park', 'アクセス<br>駐車場', 2116, 300, 560],
-  ['shop', '提携<br>オンライン<br>ショップ', 400, 1060, 1365],
-  ['insta', 'Instagram<br>インスタグラム', 1230, 1105, 1345],
-  ['change', 'キャンセル<br>予約変更', 2170, 1110, 1345],
+  ['cal', 'ご予約は<br>こちら', 466, 250, 488],
+  ['shop', '提携<br>オンライン<br>ショップ', 1280, 250, 552],
+  ['yen', '料金表', 2116, 250, 424],
+  ['park', 'アクセス<br>駐車場', 400, 1105, 1343],
+  ['insta', 'Instagram<br>インスタグラム', 1230, 1105, 1343],
+  ['change', 'キャンセル<br>予約変更', 2170, 1105, 1343],
 ];
 const FONTS = '<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet">';
 function html(id, th) {
@@ -34,6 +35,9 @@ function html(id, th) {
     fs.writeFileSync(`r_${id}.html`, html(id, th));
     await p.goto(`file://${process.cwd()}/r_${id}.html`); await p.waitForLoadState('load');
     await p.waitForFunction(() => document.fonts.check('90px "Shippori Mincho"', 'インスタグラム'), null, { timeout: 60000 });
+    // 背景の石の画像が読み込まれるのを待つ（待たないと白い背景のまま保存されることがある）
+    await p.evaluate(async (u) => { const i = new Image(); i.src = u; await i.decode(); }, `../blank/stone-blank-${id}.jpg`);
+    await p.waitForTimeout(500);
     await p.screenshot({ path: `../ishida/ishida-${id}.png` });
   }
   await b.close();
