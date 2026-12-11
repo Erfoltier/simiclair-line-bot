@@ -172,6 +172,13 @@ LINE公式アカウントマネージャーの「リッチメニュー」→「�
 - 予約ページのURLは `COUNSELING_ONLINE_BOOKING_URL`、案内ページは `COUNSELING_GUIDE_URL`、シートは `COUNSELING_SURVEY_URL`（いずれも `index.js`）
 - 料金・条件を変えるときは `index.js` の `COUNSELING_FIRST_PURCHASE`・`COUNSELING_ORDERED_MESSAGE`・`counselingNewMessage()`・`COUNSELING_FEE_TEXT` を、Shopifyのカート・案内ページ・ポリシーと同時に直し、`npm test` を通す
 
+### リッチメニューの石のテンプレート・いしだ美容皮膚科のメニュー
+
+- 文字なしの石の画像（8テーマ）：`richmenu/blank/`（一覧は `preview.jpg`）。作り方は `richmenu/tools/README.md`
+- いしだ美容皮膚科のリッチメニュー（2026年12月改訂）：`richmenu/ishida/ishida-<テーマ>.jpg`（各1MB未満）。
+  上段：ご予約はこちら／料金表／アクセス・駐車場、下段：提携オンラインショップ／Instagram インスタグラム／キャンセル・予約変更。
+  いしだ美容皮膚科の LINE 公式アカウント用で、このボットの返信とは関係しない
+
 ### 配送状況の自動確認の設定（Shopify）
 
 1. Shopifyの Dev Dashboard（dev.shopify.com）でアプリを作り、アクセス権に `read_orders` を選ぶ
