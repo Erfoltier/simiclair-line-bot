@@ -236,10 +236,11 @@ function check(name, ok, detail = '') {
   let cr = bot.planReply('カウンセリングを予約したい');
   let tp = tmplOf(cr);
   const GUIDE = 'https://simiclair.myshopify.com/pages/counseling';
-  check('予約の案内：ボタンは1つで、案内ページの「ご予約までの流れ」（#flow）へ直接飛ぶ', cr.type === 'counseling' && tp && tp.template.actions.length === 1 &&
-    tp.template.actions[0].uri === GUIDE + '#flow' && cr.text.includes('① 事前カウンセリングシート') && cr.text.includes('② オンライン・対面のご予約'), JSON.stringify(tp));
-  check('予約の案内：予約ページ・対面フォームへ直接は飛ばさない（シートを先に入力してもらう）',
-    !JSON.stringify(tp.template.actions).includes('monshin') && !JSON.stringify(tp.template.actions).includes('liff.line.me'));
+  check('予約の案内：ボタンは「ご案内・料金を見る」「オンラインの予約」「対面の予約」の3つ', cr.type === 'counseling' && tp && tp.template.actions.length === 3 &&
+    tp.template.actions[0].label === 'ご案内・料金を見る' && tp.template.actions[0].uri === GUIDE &&
+    tp.template.actions[1].label === 'オンラインの予約' && tp.template.actions[1].uri === 'https://monshin.ishidahihuka.jp/cs/' &&
+    tp.template.actions[2].label === '対面の予約' && tp.template.actions[2].uri === 'https://liff.line.me/2011370154-91Vm3JOa?type=counseling', JSON.stringify(tp));
+  check('予約の案内：「事前シートを入力（必須）」のボタンは出さない', !JSON.stringify(cr.messages).includes('事前シート') && !JSON.stringify(tp.template.actions).includes('counseling-sheet'));
   check('最初の説明文は短い（120字以内）', cr.text.length <= 120, String(cr.text.length));
   const onl = await bot.respond('オンラインカウンセリングの予約', { now: onHours, userId: 'Uonl', findOrder });
   check('「オンラインカウンセリングの予約」と送られたら予約ページを案内', onl.type === 'counseling_online' && onl.text.includes('https://monshin.ishidahihuka.jp/cs/') && onl.text.includes(GUIDE), onl.text);
@@ -271,8 +272,8 @@ function check(name, ok, detail = '') {
   check('予約と関係ない日付入りの質問は予約の受付にしない', late.type !== 'counseling_request', late.type);
   check('予約のキャンセルは注文トラブル（スタッフ対応）に回す', bot.planReply('カウンセリングの予約をキャンセルしたい').type === 'order_trouble');
   const SURVEY = 'https://simiclair.myshopify.com/pages/counseling-sheet';
-  check('事前カウンセリングシート：最初の案内・注文済み・未購入・予約受付のすべてで案内',
-    [ord.text, newR.text, req1.text].every((t) => t.includes(SURVEY) && t.includes('事前カウンセリングシート（入力必須')) && cr.text.includes('事前カウンセリングシート（入力必須') && JSON.stringify(cr.messages).includes(GUIDE + '#flow'));
+  check('事前カウンセリングシート：注文済み・未購入・予約受付の返信で案内',
+    [ord.text, newR.text, req1.text].every((t) => t.includes(SURVEY) && t.includes('事前カウンセリングシート（入力必須')));
   const isSheetCard = (m) => m && m.type === 'template' && m.template.title === '事前カウンセリングシート（入力必須）' &&
     m.template.actions.length === 1 && m.template.actions[0].type === 'uri' && m.template.actions[0].uri === SURVEY;
   const firstMsgs = bot.planReply('カウンセリング予約').messages;

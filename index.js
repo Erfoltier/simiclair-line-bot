@@ -16,7 +16,7 @@
 //   - スタッフ対応に回る返信には、営業時間外なら「翌営業日以降のご連絡」の一文を添える
 //   - 健康被害の連絡が来たら、スタッフのLINEグループ等へすぐ通知する（STAFF_NOTIFY_TO）
 //   - リッチメニューのボタン文言には、決まった返信を返す（MENU_REPLIES）
-//   - カウンセリング予約：案内ページ・事前シート・予約ページへ誘導。料金はオンライン＝購入済み無料／未購入3,300円、対面＝一律3,300円（当日施術は無料）
+//   - カウンセリング予約：案内ページ・予約ページ（オンライン・対面）へ誘導。料金はオンライン＝購入済み無料／未購入3,300円、対面＝一律3,300円（当日施術は無料）
 //   - 注文番号＋注文時のメールアドレス（または電話番号）が送られたら、Shopifyで配送状況を調べて返す
 //     （SHOPIFY_SHOP / SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET が設定されているときだけ動く）
 //   - シミクレールで注文が入ったら、オーナーの個人LINEへ通知する（ORDER_NOTIFY_TO / SHOPIFY_WEBHOOK_SECRET）
@@ -383,21 +383,24 @@ function counselingNewMessage() {
   ].join('\n');
 }
 
-// 「カウンセリング予約」：案内ページの「ご予約までの流れ」（#flow）へ直接案内する。
-// そこで ①事前カウンセリングシートを入力 → ②オンライン・対面の予約ボタン の順に進んでもらう。
+// 「カウンセリング予約」：短い説明と、「ご案内・料金を見る」「オンラインの予約」「対面の予約」の3つのボタンを返す。
+// （2026-12 オーナーの指示で「事前シートを入力（必須）」のボタンは外した）
 const COUNSELING_FLOW_URL = COUNSELING_GUIDE_URL + '#flow';
 function counselingReply() {
   const text =
-    'カウンセリングのご予約は、案内ページの「ご予約までの流れ」から、\n' +
-    '① 事前カウンセリングシート（入力必須・3分ほど）の入力\n' +
-    '② オンライン・対面のご予約\n' +
-    'の順にお進みください。';
+    'カウンセリング（10分程度）の料金・受け方は「ご案内・料金を見る」からご確認ください。\n' +
+    'ご予約は、下のボタンからオンライン・対面をお選びください。';
   const template = {
     type: 'template',
-    altText: `カウンセリングのご予約までの流れ：${COUNSELING_FLOW_URL}`,
+    altText: `カウンセリングのご案内・料金：${COUNSELING_GUIDE_URL} ／ オンラインの予約：${COUNSELING_ONLINE_BOOKING_URL}` +
+      (COUNSELING_FACE_URL ? ` ／ 対面の予約：${COUNSELING_FACE_URL}` : ''),
     template: {
-      type: 'buttons', title: 'カウンセリングのご予約', text: '① シートを入力 ② ご予約',
-      actions: [{ type: 'uri', label: 'ご予約までの流れへ進む', uri: COUNSELING_FLOW_URL }],
+      type: 'buttons', title: 'カウンセリングのご予約', text: 'ご案内を見て、ご希望の方法でご予約ください。',
+      actions: [
+        { type: 'uri', label: 'ご案内・料金を見る', uri: COUNSELING_GUIDE_URL },
+        { type: 'uri', label: 'オンラインの予約', uri: COUNSELING_ONLINE_BOOKING_URL },
+        { type: 'uri', label: '対面の予約', uri: COUNSELING_FACE_URL || COUNSELING_FLOW_URL },
+      ],
     },
   };
   return { type: 'counseling', text, messages: [{ type: 'text', text }, template] };
