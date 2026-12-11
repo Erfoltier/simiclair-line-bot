@@ -152,10 +152,8 @@ LINE公式アカウントマネージャーの「リッチメニュー」→「�
      - ご案内・料金を見る → https://simiclair.myshopify.com/pages/counseling
      - オンラインの予約 → https://monshin.ishidahihuka.jp/cs/
      - 対面の予約 → `COUNSELING_FACE_URL`（未設定なら案内ページの #flow）
-     - 案内ページの ① に「シートを入力する」（https://simiclair.myshopify.com/pages/counseling-sheet 、回答はストアのメールに届く）、
-       ②（#booking）に「オンラインの予約（空き枠を選ぶ）」（LANE RESERVE https://monshin.ishidahihuka.jp/cs/ 、その場で確定・確定メールが届く）と
-       「対面の予約申請フォーム」（`https://liff.line.me/2011370154-91Vm3JOa?type=counseling`）のボタンがある
-     - 案内ページ・シートは Shopify のページ（本文・テーマ）。ボタンのURLを変えるときは両方を合わせて直す
+     - 事前カウンセリングシートは、オンラインの予約ページ（LANE RESERVE）の中で入力してもらう（2026年12月11日に変更）。
+       LINEの返信ではシートのページ（/pages/counseling-sheet）やシートのカードを案内しない
 - 「オンラインカウンセリングの予約」と送られたら、予約ページのURLと、未購入の方の支払い方法（案内ページ）を返す
 - 購入パスワードの返信（「パスワードを教えて」など）には、パスワードの入力場所、「カウンセリング前に購入する」の条件（オンライン無料・対面は3,300円・14日以内の予約・返金条件・銀行振込不可）、有料カウンセリングを載せる
 - カウンセリングの話の直後30分以内に注文番号か日時が届いたとき、または「カウンセリング・予約・希望・対面・オンライン」と日時が一緒に届いたときは、配送状況の確認ではなく「予約内容を承りました」と返してスタッフ対応に回す（メールアドレス・電話番号つきなら配送状況を確認する）
@@ -172,7 +170,7 @@ LINE公式アカウントマネージャーの「リッチメニュー」→「�
 #### 設定と直し方
 
 - 対面フォームのURLは初期値をコードに入れてある。Renderの環境変数 `COUNSELING_FACE_URL` に `https://` のURLを入れると差し替え、`none` にするとフォームを案内せずこのトークで「対面希望」を受け付ける
-- 予約ページのURLは `COUNSELING_ONLINE_BOOKING_URL`、案内ページは `COUNSELING_GUIDE_URL`、シートは `COUNSELING_SURVEY_URL`（いずれも `index.js`）
+- 予約ページのURLは `COUNSELING_ONLINE_BOOKING_URL`、案内ページは `COUNSELING_GUIDE_URL`（いずれも `index.js`）
 - 料金・条件を変えるときは `index.js` の `COUNSELING_FIRST_PURCHASE`・`COUNSELING_ORDERED_MESSAGE`・`counselingNewMessage()`・`COUNSELING_FEE_TEXT` を、Shopifyのカート・案内ページ・ポリシーと同時に直し、`npm test` を通す
 
 ### リッチメニューの石のテンプレート・いしだ美容皮膚科のメニュー

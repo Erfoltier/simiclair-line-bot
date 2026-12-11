@@ -271,15 +271,13 @@ function check(name, ok, detail = '') {
   const late = await bot.respond('12/1に注文した商品はいつ届きますか', { now: onHours, userId: 'Unone', findOrder });
   check('予約と関係ない日付入りの質問は予約の受付にしない', late.type !== 'counseling_request', late.type);
   check('予約のキャンセルは注文トラブル（スタッフ対応）に回す', bot.planReply('カウンセリングの予約をキャンセルしたい').type === 'order_trouble');
-  const SURVEY = 'https://simiclair.myshopify.com/pages/counseling-sheet';
-  check('事前カウンセリングシート：注文済み・未購入・予約受付の返信で案内',
-    [ord.text, newR.text, req1.text].every((t) => t.includes(SURVEY) && t.includes('事前カウンセリングシート（入力必須')));
-  const isSheetCard = (m) => m && m.type === 'template' && m.template.title === '事前カウンセリングシート（入力必須）' &&
-    m.template.actions.length === 1 && m.template.actions[0].type === 'uri' && m.template.actions[0].uri === SURVEY;
+  check('事前カウンセリングシート：オンラインの予約ページの中で入力するので、LINEではシートのページを案内しない',
+    ![cr, ord, newR, req1, onl].some((r) => JSON.stringify(r).includes('counseling-sheet')));
+  check('オンライン予約の返信で「シートは予約ページの中で入力」と伝える', onl.text.includes('事前カウンセリングシートも予約ページの中で'), onl.text);
   const firstMsgs = bot.planReply('カウンセリング予約').messages;
   check('最初の返信：短い説明文 → ボタンのカード の2通', firstMsgs.length === 2 && firstMsgs[0].type === 'text' && firstMsgs[1].template.type === 'buttons', JSON.stringify(firstMsgs.map((m) => m.type)));
-  check('注文済み・未購入・オンライン予約の返信にシートのカードが付く', [ord, newR, onl].every((r) => r.messages && r.messages.length === 2 && r.messages[0].type === 'text' && isSheetCard(r.messages[1])));
-  check('カードがLINEの上限（タイトル40字・本文60字・ボタン20字）以内', [firstMsgs[1], ord.messages[1]].every((m) => m.template.title.length <= 40 && m.template.text.length <= 60 && m.template.actions.every((a) => a.label.length <= 20)));
+  check('注文済み・未購入・オンライン予約の返信は文章1通（シートのカードは付けない）', [ord, newR, onl].every((r) => r.messages && r.messages.length === 1 && r.messages[0].type === 'text'));
+  check('カードがLINEの上限（タイトル40字・本文60字・ボタン20字）以内', [firstMsgs[1]].every((m) => m.template.title.length <= 40 && m.template.text.length <= 60 && m.template.actions.every((a) => a.label.length <= 20)));
   check('ビデオ通話で肌を見るので、肌の写真は求めない', ![cr.text, ord.text, newR.text, req1.text, onl.text].some((t) => t.includes('肌の写真')));
   check('カウンセリングの返信に「医師」「診察」を使わない', !/医師|診察/.test(JSON.stringify(cr) + ord.text + newR.text + req1.text));
 

@@ -307,21 +307,8 @@ const DEFAULT_COUNSELING_FACE_URL = 'https://liff.line.me/2011370154-91Vm3JOa?ty
 const COUNSELING_FACE_URL = faceUrlFromEnv(process.env.COUNSELING_FACE_URL);
 const ONLINE_COUNSELING_PRODUCT_URL = 'https://simiclair.myshopify.com/products/online-counseling';
 const COUNSELING_FEE = COUNSELING_FEE_TEXT;
-// 事前カウンセリングシート（入力必須。回答はストアのメールに届く。オンラインはビデオ通話で肌を見るので写真は求めない）
-const COUNSELING_SURVEY_URL = 'https://simiclair.myshopify.com/pages/counseling-sheet';
-const COUNSELING_SURVEY_NOTE = `ご予約の前に、事前カウンセリングシート（入力必須・3分ほど）をご入力ください：\n${COUNSELING_SURVEY_URL}`;
-// 事前カウンセリングシートのカード（白い枠のボタンで目立たせる。2択のボタンより先に出す）
-const COUNSELING_SHEET_CARD = {
-  type: 'template',
-  altText: `事前カウンセリングシート（入力必須）：${COUNSELING_SURVEY_URL}`,
-  template: {
-    type: 'buttons',
-    title: '事前カウンセリングシート（入力必須）',
-    text: 'ご予約の前に、必ずご入力ください（3分ほど）。',
-    actions: [{ type: 'uri', label: 'シートを入力する', uri: COUNSELING_SURVEY_URL }],
-  },
-};
-const COUNSELING_SURVEY_FULL = COUNSELING_SURVEY_NOTE;
+// 事前カウンセリングシートは、オンラインの予約ページ（LANE RESERVE）の中で入力してもらう（2026-12 オーナーの変更）。
+// そのため、LINEの返信ではシートのページ・カードを案内しない。
 // カウンセリングの案内ページ（料金・受け方・予約をまとめたページ。LINEの返信は短くしてここへ誘導する）
 const COUNSELING_GUIDE_URL = 'https://simiclair.myshopify.com/pages/counseling';
 const COUNSELING_ONLINE_TEXT = 'オンラインカウンセリングの予約';
@@ -351,8 +338,7 @@ const ONLINE_PREP =
 
 const COUNSELING_ORDERED_MESSAGE =
   'ゼオスキンをカウンセリング前にご購入いただいた方は、オンラインカウンセリング（LINEのビデオ通話）は無料です。ご来院での対面カウンセリングは、ご購入の有無にかかわらず3,300円（当日施術を受けられた方は無料）です。\n' +
-  COUNSELING_SURVEY_FULL + '\n\n' +
-  'そのうえで、このトークに、\n' +
+  'このトークに、\n' +
   '①ご注文番号\n②ご希望の方法（対面／オンライン）\n③ご希望の日時を3つ\n' +
   'をお送りください。担当者から日時をご連絡します。\n' +
   '対面カウンセリングは、いしだ皮フ科・美容皮膚科で行います。ご注文から14日以内にご予約ください。\n' +
@@ -364,8 +350,6 @@ function counselingNewMessage() {
     : `・対面（いしだ皮フ科・美容皮膚科）：ご購入の有無にかかわらず${COUNSELING_FEE}をクリニックでお支払いください（当日施術を受けられた方は無料）。このトークに「対面希望」とご希望の日時を3つお送りください。`;
   return [
     'まだご購入されていない方は、次の2つの方法からお選びいただけます。',
-    '',
-    COUNSELING_SURVEY_FULL,
     '',
     '【1】ゼオスキンを先に購入する（オンラインカウンセリング無料）',
     'カート画面で「カウンセリング前に購入する」を選んでご購入ください（3つの項目へのご同意が必要です）。',
@@ -408,7 +392,7 @@ function counselingReply() {
 
 // オンラインカウンセリングの予約（空き枠を選ぶ予約ページができるまでは、このトークで受け付ける）
 const COUNSELING_ONLINE_MESSAGE =
-  'オンラインカウンセリング（LINEのビデオ通話・10分程度）は、予約ページで空いている日時を選んでご予約ください。その場で予約が確定し、確認のメールが届きます。\n' +
+  'オンラインカウンセリング（LINEのビデオ通話・10分程度）は、予約ページで空いている日時を選んでご予約ください。事前カウンセリングシートも予約ページの中でご入力いただけます。その場で予約が確定し、確認のメールが届きます。\n' +
   COUNSELING_ONLINE_BOOKING_URL + '\n' +
   'まだご購入されていない方は、料金（3,300円）のお支払い方法を案内ページでご確認ください。\n' +
   COUNSELING_GUIDE_URL;
@@ -417,14 +401,14 @@ const COUNSELING_ONLINE_MESSAGE =
 function matchCounselingChoice(text) {
   const key = text.normalize('NFKC').trim();
   if (key === COUNSELING_ONLINE_TEXT.normalize('NFKC')) {
-    return { type: 'counseling_online', staff: true, text: COUNSELING_ONLINE_MESSAGE, messages: [{ type: 'text', text: COUNSELING_ONLINE_MESSAGE }, COUNSELING_SHEET_CARD] };
+    return { type: 'counseling_online', staff: true, text: COUNSELING_ONLINE_MESSAGE, messages: [{ type: 'text', text: COUNSELING_ONLINE_MESSAGE }] };
   }
   if (key === COUNSELING_ORDERED_TEXT.normalize('NFKC')) {
-    return { type: 'counseling_ordered', staff: true, text: COUNSELING_ORDERED_MESSAGE, messages: [{ type: 'text', text: COUNSELING_ORDERED_MESSAGE }, COUNSELING_SHEET_CARD] };
+    return { type: 'counseling_ordered', staff: true, text: COUNSELING_ORDERED_MESSAGE, messages: [{ type: 'text', text: COUNSELING_ORDERED_MESSAGE }] };
   }
   if (key === COUNSELING_NEW_TEXT.normalize('NFKC')) {
     const text = counselingNewMessage();
-    return { type: 'counseling_new', text, messages: [{ type: 'text', text }, COUNSELING_SHEET_CARD] };
+    return { type: 'counseling_new', text, messages: [{ type: 'text', text }] };
   }
   return null;
 }
@@ -451,8 +435,7 @@ function isCounselingRequest(text, pending) {
 }
 const COUNSELING_REQUEST_RECEIVED =
   'カウンセリングのご予約内容を承りました。担当者が確認し、このトークで日時をご連絡します。\n' +
-  '（ご注文番号・ご希望の方法・ご希望の日時3つに漏れがあれば、続けてお送りください）\n\n' +
-  'まだの方は、' + COUNSELING_SURVEY_NOTE.replace('ご予約の前に、', '');
+  '（ご注文番号・ご希望の方法・ご希望の日時3つに漏れがあれば、続けてお送りください）';
 
 function matchMenu(text) {
   const key = text.normalize('NFKC').trim();
