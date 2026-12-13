@@ -221,7 +221,7 @@
  },
  {
   "text": "パスワードを忘れました",
-  "expect": "faq_password"
+  "expect": "faq_password_repeat"
  },
  {
   "text": "診察を受けないと買えないんですか",
@@ -786,5 +786,49 @@
  {
   "text": "診察を受けたいです",
   "expect": "faq_password"
+ },
+ {
+  "text": "以前ゼオスキンを購入しました。パスワードを教えてください",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "前に買ったことがあるのですが、パスワードを忘れてしまいました",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "リピートです。購入パスワードを教えてください",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "ゼオスキンは2回目の購入です。パスワードはなんですか",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "購入歴ありです。パスワード教えてください",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "いつもゼオスキンを使っています。また購入したいです",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "前回買った商品が届きません",
+  "expect": "order_trouble"
+ },
+ {
+  "text": "前回のゼオスキンで肌が赤くなりました",
+  "expect": "adverse_event"
+ },
+ {
+  "text": "去年ゼオスキン買いました。パスワード教えてもらえますか",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "何度か購入しています。パスワードが変わりましたか？",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "以前カウンセリングを受けて購入しました。購入方法を教えてください",
+  "expect": "faq_password_repeat"
  }
 ]
