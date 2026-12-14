@@ -786,5 +786,41 @@
  {
   "text": "診察を受けたいです",
   "expect": "faq_password"
+ },
+ {
+  "text": "脱毛チケットと交換したいです",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイントを脱毛券に交換できますか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイント交換をお願いします",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイントで交換できるものはありますか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "チケットの有効期限はいつまでですか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "脱毛チケットで予約したい",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "商品を交換したいです",
+  "expect": "faq_return"
+ },
+ {
+  "text": "脱毛チケットを使ったら赤みが出ました",
+  "expect": "adverse_event"
+ },
+ {
+  "text": "1000ポイント貯まったので交換お願いします",
+  "expect": "hair_removal_ticket"
  }
 ]
