@@ -123,8 +123,11 @@ const rules = [
     keywords: ['パスワード', '診察', '購入できない', '買えない', '先に進めない', '進めません', '進めない',
       '買い方', '購入方法', '購入の仕方', 'どうやったら買', 'どうすれば買', '専売', 'カートで', 'カートから'],
     handle: () =>
-      'ゼオスキン（ZO SKIN HEALTH）は医療機関専売品のため、カウンセリングを受けた方にのみ購入パスワードをお伝えしています。\n' +
-      '購入パスワードはカート画面の「ご購入手続きへ」の上に入力してください。\n\n' +
+      'ゼオスキン（ZO SKIN HEALTH）は医療機関専売品のため、ご購入には購入パスワードが必要です。購入パスワードはカート画面の「ご購入手続きへ」の上に入力してください。\n\n' +
+      '■以前ゼオスキンをご購入いただいた方\n' +
+      'このトークに「以前購入しました」とお送りください。購入パスワードをお伝えします。\n\n' +
+      '■はじめてご購入の方\n' +
+      '初回のみカウンセリングが必要です（カウンセリングを受けた方に購入パスワードをお伝えしています）。\n' +
       COUNSELING_FIRST_PURCHASE + '\n\n' +
       `ご購入前にカウンセリングを受けたい方は、有料カウンセリング（${COUNSELING_FEE_TEXT}）をご利用いただけます。カウンセリングから30日以内にゼオスキンをご購入いただくと、${COUNSELING_FEE_TEXT}を商品代金から差し引きます。\n\n` +
       'カウンセリングのご予約は、メニューの「カウンセリング予約」からどうぞ。購入パスワードがご不明・入力できない場合は、このトークにその旨をお送りください。担当スタッフよりご連絡いたします。',
@@ -703,8 +706,43 @@ async function lookupOrder(req, ctx) {
 // ---------------------------------------------------------------------------
 
 // 配送状況の確認以外の返信を決める（同期処理）。
+// ---------------------------------------------------------------------------
+// 購入歴のある方への購入パスワードの案内（2026-12 オーナーの指示）
+// 「以前購入した」「リピート」などと言ってきた方には、購入パスワードをそのまま伝える。
+// パスワードは公開リポジトリに載せないため、Render の環境変数 ZO_PURCHASE_PASSWORD に置く。
+// 未設定のときは、スタッフがこのトークで伝える（受付の返信だけ返す）。
+// ---------------------------------------------------------------------------
+const ZO_PURCHASE_PASSWORD = (process.env.ZO_PURCHASE_PASSWORD || '').trim();
+const REPEAT_BUYER = /購入歴|購入履歴|買ったことが|買った事が|購入したことが|購入した事が|(以前|前に|過去に|昔|先月|去年|昨年|前回|この前).{0,20}(購入|買|注文|使|利用)|前回|リピート|[2-9２-９]回目|二回目|三回目|[2-9２-９]度目|二度目|何度か|何度も|何回か|何回も|再購入|追加購入|追加で(購入|注文|買)|いつも(購入|買|注文|使|利用)|(ずっと|継続して|継続で)(購入|買|使)|継続購入|愛用|(購入|注文)して(い|ま)す|買ってい|買ってま|使っています|使ってます|もう一度(購入|買|注文)|また(購入|買|注文)|カウンセリング(を)?受け(た|まし|てい|て)|カウンセリング済|(いしだ|石田)(皮膚科|皮フ科|ひふ科|美容皮膚科)?.{0,8}(通って|通院|受診|患者)|パスワード(を|が)?(忘|わす)れ|以前の(購入)?パスワード|前の(購入)?パスワード/;
+const PASSWORD_CONTEXT = /パスワード|ゼオ|zo ?skin|専売|購入方法|買い方|購入の仕方|購入できない|買えない/;
+
+function isRepeatBuyer(text) {
+  return REPEAT_BUYER.test(text.normalize('NFKC').toLowerCase());
+}
+
+function passwordRepeatReply() {
+  if (!ZO_PURCHASE_PASSWORD) {
+    return {
+      type: 'faq_password_repeat', staff: true,
+      text: 'いつもご利用いただきありがとうございます。購入パスワードは、担当スタッフよりこのトークでお知らせします。少々お待ちください。',
+    };
+  }
+  return {
+    type: 'faq_password_repeat',
+    text: 'いつもご利用いただきありがとうございます。\n' +
+      `ゼオスキンの購入パスワードは「${ZO_PURCHASE_PASSWORD}」です。\n` +
+      'カート画面の「ご購入手続きへ」の上の欄に入力してください。\n' +
+      'ご不明な点があれば、このトークにお送りください。',
+  };
+}
+
 function planReply(userText) {
   const rule = matchRule(userText);
+  // 購入歴のある方がパスワード・ゼオスキンについて聞いてきたら、パスワードを伝える（注文トラブル・健康被害は除く）
+  if (isRepeatBuyer(userText) && PASSWORD_CONTEXT.test(userText.normalize('NFKC').toLowerCase()) &&
+      !(rule && ['adverse_event', 'order_trouble'].includes(rule.type))) {
+    return passwordRepeatReply();
+  }
   // 健康被害は何より先に扱う（メニューや注文確認の文言に混ざっていても見落とさない）
   if (rule && rule.type === 'adverse_event') {
     return { type: rule.type, staff: true, notify: true, text: rule.handle(userText) };
@@ -787,10 +825,20 @@ async function respond(userText, ctx = {}) {
   return reply;
 }
 
+const PASSWORD_PENDING_MS = 30 * 60 * 1000;
+const pendingPassword = new Map();   // userId → パスワードの案内を返した時刻
+
 async function respondInner(userText, ctx = {}) {
   const now = ctx.now || new Date();
   const sentAt = ctx.sentAt || now.getTime();   // お客様が送った時刻（LINEの timestamp）
   let reply = planReply(userText);
+  if (reply.type === 'faq_password' || reply.type === 'menu_password') {
+    if (ctx.userId) pendingPassword.set(ctx.userId, sentAt);
+  } else if (ctx.userId && isRepeatBuyer(userText) && !['adverse_event', 'order_trouble', 'faq_password_repeat'].includes(reply.type)) {
+    const at = pendingPassword.get(ctx.userId);
+    if (at && sentAt - at <= PASSWORD_PENDING_MS) reply = passwordRepeatReply();
+  }
+  if (reply.type === 'faq_password_repeat' && ctx.userId) pendingPassword.delete(ctx.userId);
   if (reply.type === 'counseling_ordered' || reply.type === 'counseling_new' || reply.type === 'counseling_online') {
     rememberCounseling(ctx.userId, sentAt);
     return withHoursNote(reply, now);

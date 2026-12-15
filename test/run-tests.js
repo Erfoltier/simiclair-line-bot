@@ -18,11 +18,11 @@ function loadBot() {
       return require(name);
     },
   };
-  vm.runInNewContext(src + '\n;module.exports = { matchRule, buildReply, FALLBACK_MESSAGE };', sandbox);
+  vm.runInNewContext(src + '\n;module.exports = { matchRule, buildReply, planReply, FALLBACK_MESSAGE };', sandbox);
   return sandbox.module.exports;
 }
 
-const { matchRule, buildReply } = loadBot();
+const { matchRule, buildReply, planReply } = loadBot();
 const file = process.argv[2] || 'cases.json';
 const cases = require('./' + file);
 console.log('テストセット: ' + file);
@@ -31,7 +31,9 @@ let pass = 0;
 const fails = [];
 for (const c of cases) {
   const rule = matchRule(c.text);
-  const got = rule ? rule.type : 'fallback';
+  // 購入歴のある方のパスワード案内は、キーワードの組み合わせで決まる（planReply で判定）
+  const planned = planReply(c.text).type;
+  const got = planned === 'faq_password_repeat' ? planned : (rule ? rule.type : 'fallback');
   if (got === c.expect) pass++;
   else fails.push({ ...c, got, reply: buildReply(c.text) });
 }

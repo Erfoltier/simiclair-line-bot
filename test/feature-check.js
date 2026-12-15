@@ -343,6 +343,31 @@ function check(name, ok, detail = '') {
   check('LINEに送る返信は最初の受付の1回だけ（お礼・会話の途中は送らない）', hb.sent.replies.length === 1, `replies=${hb.sent.replies.length}`);
   check('会話の途中の健康被害でも、スタッフへの通知は送る', hb.sent.pushes.length === 1, `pushes=${hb.sent.pushes.length}`);
 
+  // --- 購入歴のある方への購入パスワードの案内（パスワードは試験用のダミー） ---
+  const pwBot = loadBot({ ZO_PURCHASE_PASSWORD: 'test-pass-123' });
+  const pw0 = new Date('2026-12-14T11:00:00+09:00').getTime();
+  const pat = (min, u) => ({ now: new Date(pw0 + min * 60000), sentAt: pw0 + min * 60000, userId: u, findOrder });
+  const r1 = await pwBot.respond('以前ゼオスキンを購入しました。パスワードを教えてください', pat(0, 'Upw1'));
+  check('購入歴あり＋パスワード：パスワードをそのまま伝える（スタッフ対応にしない）', r1.type === 'faq_password_repeat' && r1.text.includes('「test-pass-123」') && !r1.staff, r1.text);
+  check('購入歴ありへの返信は「いつもご利用いただき…」で始まり、カウンセリングが必要とは言わない', r1.text.startsWith('いつもご利用いただきありがとうございます') && !r1.text.includes('カウンセリング'), r1.text);
+  const r2a = await pwBot.respond('パスワードを教えて', pat(0, 'Upw2'));
+  check('はじめての方への案内にはパスワードを書かない', r2a.type === 'faq_password' && !r2a.text.includes('test-pass-123'), r2a.text);
+  check('はじめての方への案内に「以前購入しました」と送れば伝えると書く', r2a.text.includes('「以前購入しました」とお送りください'));
+  const r2b = await pwBot.respond('以前購入しました', pat(3, 'Upw2'));
+  check('パスワードの案内のあと「以前購入しました」と来たら伝える', r2b.type === 'faq_password_repeat' && r2b.text.includes('test-pass-123'), r2b.type);
+  const r3 = await pwBot.respond('以前購入しました', pat(0, 'Upw3'));
+  check('パスワードの話をしていない人の「以前購入しました」だけでは伝えない', r3.type !== 'faq_password_repeat', r3.type);
+  await pwBot.respond('パスワードを教えて', pat(0, 'Upw4'));
+  const r4 = await pwBot.respond('以前購入しました', pat(45, 'Upw4'));
+  check('パスワードの案内から30分すぎたら、二段目では伝えない', r4.type !== 'faq_password_repeat', r4.type);
+  const r5 = await pwBot.respond('前回買った商品が届きません', pat(0, 'Upw5'));
+  check('購入歴の言葉があっても、注文トラブルはパスワードを伝えない', r5.type === 'order_trouble' && !r5.text.includes('test-pass-123'), r5.type);
+  const r6 = await pwBot.respond('前回のゼオスキンで肌が赤くなりました', pat(0, 'Upw6'));
+  check('購入歴の言葉があっても、健康被害はパスワードを伝えない', r6.type === 'adverse_event' && !r6.text.includes('test-pass-123'), r6.type);
+  const noPw = loadBot();
+  const r7 = await noPw.respond('リピートです。購入パスワードを教えてください', pat(0, 'Upw7'));
+  check('ZO_PURCHASE_PASSWORD 未設定なら、スタッフがお知らせする受付（パスワードは出さない）', r7.type === 'faq_password_repeat' && r7.staff === true && r7.text.includes('担当スタッフより'), r7.text);
+
   // --- Webhookの再送：同じイベントが2回届いても1回だけ処理する ---
   const dupBot = loadBot({ STAFF_NOTIFY_TO: 'Cstaff' });
   const dupEv = { ...ev('顔が赤くなりました'), webhookEventId: '01HXYZDUP', timestamp: Date.now() };
