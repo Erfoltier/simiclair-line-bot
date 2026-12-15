@@ -788,6 +788,42 @@
   "expect": "faq_password"
  },
  {
+  "text": "脱毛チケットと交換したいです",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイントを脱毛券に交換できますか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイント交換をお願いします",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "ポイントで交換できるものはありますか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "チケットの有効期限はいつまでですか",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "脱毛チケットで予約したい",
+  "expect": "hair_removal_ticket"
+ },
+ {
+  "text": "商品を交換したいです",
+  "expect": "faq_return"
+ },
+ {
+  "text": "脱毛チケットを使ったら赤みが出ました",
+  "expect": "adverse_event"
+ },
+ {
+  "text": "1000ポイント貯まったので交換お願いします",
+  "expect": "hair_removal_ticket"
+ },
+ {
   "text": "以前ゼオスキンを購入しました。パスワードを教えてください",
   "expect": "faq_password_repeat"
  },
@@ -829,6 +865,14 @@
  },
  {
   "text": "以前カウンセリングを受けて購入しました。購入方法を教えてください",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "石田皮膚科に通っており、ゼオスキン購入歴ありますが、こちらで商品購入を考えております。パスワードはこちらで教えて頂けますか？",
+  "expect": "faq_password_repeat"
+ },
+ {
+  "text": "いしだ皮フ科に通院しています。ゼオスキンのパスワードを教えてください",
   "expect": "faq_password_repeat"
  }
 ]

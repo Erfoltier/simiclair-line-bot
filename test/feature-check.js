@@ -316,6 +316,10 @@ function check(name, ok, detail = '') {
   check('会話の途中：よくある質問の言葉が入っていても自動返信しない', c4.silent === true && c4.suppressedType === 'faq_shipping', c4.type);
   const c4b = await qb.respond('#1001 taro@example.com', { ...at(16), userId: 'Uconv' });
   check('会話の途中：注文番号とメールアドレスが送られても自動では調べて返さない（スタッフが対応）', c4b.silent === true, c4b.type);
+  const tk1 = await qb.respond('脱毛チケットと交換したいです', { ...at(0), userId: 'Uticket' });
+  check('脱毛チケット：案内を返し、スタッフ対応の会話にする', tk1.type === 'hair_removal_ticket' && !tk1.silent && tk1.text.includes('8,000円分'), tk1.type);
+  const tk2 = await qb.respond('山田花子です', { ...at(3), userId: 'Uticket' });
+  check('脱毛チケット：続けて送られたお名前には自動返信しない（スタッフが受信箱で対応）', tk2.silent === true, tk2.type);
   const c5 = await qb.respond('その他のお問い合わせ', { ...at(20), userId: 'Uconv' });
   check('会話の途中でも、メニューのボタンを押したときは答える', c5.type === 'menu_contact' && !c5.silent, c5.type);
   const c6 = await qb.respond('顔が赤くなりました', { ...at(25), userId: 'Uconv' });
