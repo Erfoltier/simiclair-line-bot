@@ -305,7 +305,7 @@
  },
  {
   "text": "ポイントはありますか",
-  "expect": "fallback"
+  "expect": "faq_point"
  },
  {
   "text": "領収書を発行してほしいです",
@@ -741,7 +741,7 @@
  },
  {
   "text": "ポイントは貯まりますか",
-  "expect": "fallback"
+  "expect": "faq_point"
  },
  {
   "text": "メルマガを止めたい",
@@ -874,5 +874,33 @@
  {
   "text": "いしだ皮フ科に通院しています。ゼオスキンのパスワードを教えてください",
   "expect": "faq_password_repeat"
+ },
+ {
+  "text": "ポイントの使い方を教えてください",
+  "expect": "faq_point"
+ },
+ {
+  "text": "ポイントの有効期限はありますか",
+  "expect": "faq_point"
+ },
+ {
+  "text": "アメジスト会員になるには",
+  "expect": "faq_point"
+ },
+ {
+  "text": "ランクはいつ上がりますか",
+  "expect": "faq_point"
+ },
+ {
+  "text": "ポイントで支払いできますか",
+  "expect": "faq_point"
+ },
+ {
+  "text": "10万円を超えた注文は2%になりますか",
+  "expect": "faq_point"
+ },
+ {
+  "text": "還元率はいくらですか",
+  "expect": "faq_point"
  }
 ]
