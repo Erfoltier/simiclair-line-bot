@@ -161,7 +161,7 @@
  },
  {
   "text": "ポイントは貯まりますか",
-  "expect": "fallback"
+  "expect": "faq_point"
  },
  {
   "text": "メルマガを止めたい",
